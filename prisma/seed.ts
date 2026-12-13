@@ -3,7 +3,16 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required env var ${name} (set it before running the seed script)`);
+  return value;
+}
+
 async function main() {
+  const adminPassword = requireEnv("SEED_ADMIN_PASSWORD");
+  const dispatcherPassword = requireEnv("SEED_DISPATCHER_PASSWORD");
+
   await prisma.message.deleteMany();
   await prisma.shipmentEvent.deleteMany();
   await prisma.truckPosition.deleteMany();
@@ -18,8 +27,8 @@ async function main() {
   // ---------- Users (login accounts) ----------
   await prisma.user.createMany({
     data: [
-      { username: "admin", passwordHash: await bcrypt.hash("trunkline", 10), name: "Blini Mujka", role: "ADMIN" },
-      { username: "dispatcher", passwordHash: await bcrypt.hash("dispatch123", 10), name: "Priya Nair", role: "DISPATCHER" },
+      { username: "admin", passwordHash: await bcrypt.hash(adminPassword, 10), name: "Blini Mujka", role: "ADMIN" },
+      { username: "dispatcher", passwordHash: await bcrypt.hash(dispatcherPassword, 10), name: "Priya Nair", role: "DISPATCHER" },
     ],
   });
 

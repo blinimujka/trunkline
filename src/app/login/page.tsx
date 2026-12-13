@@ -81,12 +81,6 @@ export default function LoginPage() {
             <Suspense fallback={<FormSkeleton />}>
               <LoginForm />
             </Suspense>
-
-            <div className="mt-6 rounded-[12px] border border-white/10 bg-white/5 p-3.5 text-[11.5px] leading-relaxed text-[#9fb0c7]">
-              <div className="mb-1 font-bold text-[#eef2f7]">Demo credentials</div>
-              <div><span className="text-[#7889a2]">Username</span> <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono text-[#eef2f7]">admin</code></div>
-              <div><span className="text-[#7889a2]">Password</span> <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono text-[#eef2f7]">trunkline</code></div>
-            </div>
           </div>
         </section>
       </div>
