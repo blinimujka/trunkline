@@ -1,0 +1,219 @@
+// Prisma schema for Trunkline — fleet/logistics tracking
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TruckStatus {
+  ACTIVE
+  IDLE
+  MAINTENANCE
+  OFFLINE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+}
+
+enum CustomerStatus {
+  ACTIVE
+  RENEWAL_DUE
+  INACTIVE
+}
+
+enum ContractStatus {
+  ACTIVE
+  EXPIRING
+  COMPLETED
+}
+
+enum ShipmentStatus {
+  SCHEDULED
+  TRANSIT
+  RISK
+  DELAYED
+  DELIVERED
+  CANCELLED
+}
+
+enum UserRole {
+  ADMIN
+  DISPATCHER
+  VIEWER
+}
+
+enum CarrierStatus {
+  APPROVED
+  PENDING
+  SUSPENDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(DISPATCHER)
+  createdAt    DateTime @default(now())
+  lastLoginAt  DateTime?
+}
+
+model Carrier {
+  id              String        @id @default(cuid())
+  name            String
+  contactName     String?
+  phone           String?
+  email           String?
+  mcNumber        String?
+  dotNumber       String?
+  equipmentType   String?
+  insurancePolicy String?
+  insuranceExpiry DateTime?
+  serviceArea     String?
+  rating          Int           @default(5)
+  status          CarrierStatus @default(APPROVED)
+  shipments       Shipment[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Truck {
+  id             String      @id @default(cuid())
+  plate          String      @unique
+  model          String
+  status         TruckStatus @default(IDLE)
+  location       String?
+  miles          Int         @default(0)
+  lastServiceAt  DateTime?
+  fuelPct        Int         @default(100)
+  capacityUsedLb Int         @default(0)
+  capacityMaxLb  Int         @default(8000)
+  driverId       String?
+  driver         Employee?       @relation(fields: [driverId], references: [id])
+  shipments      Shipment[]
+  positions      TruckPosition[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Employee {
+  id        String         @id @default(cuid())
+  name      String
+  role      String
+  phone     String?
+  email     String?
+  status    EmployeeStatus @default(ACTIVE)
+  trucks    Truck[]
+  messages  Message[]
+  createdAt DateTime       @default(now())
+}
+
+model Customer {
+  id          String         @id @default(cuid())
+  name        String
+  contactName String?
+  phone       String?
+  email       String?
+  status      CustomerStatus @default(ACTIVE)
+  since       DateTime?
+  contracts   Contract[]
+  shipments   Shipment[]
+  createdAt   DateTime       @default(now())
+}
+
+model Contract {
+  id         String         @id @default(cuid())
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id])
+  lane       String
+  rate       String
+  startDate  DateTime
+  endDate    DateTime
+  status     ContractStatus @default(ACTIVE)
+  shipments  Shipment[]
+  createdAt  DateTime       @default(now())
+}
+
+model Shipment {
+  id          String         @id @default(cuid())
+  code        String         @unique
+  customerId  String
+  customer    Customer       @relation(fields: [customerId], references: [id])
+  contractId  String?
+  contract    Contract?      @relation(fields: [contractId], references: [id])
+  truckId     String?
+  truck       Truck?         @relation(fields: [truckId], references: [id])
+  carrierId   String?
+  carrier     Carrier?       @relation(fields: [carrierId], references: [id])
+  externalDriver String?
+  origin      String
+  destination String
+  status      ShipmentStatus @default(SCHEDULED)
+  pickupAt    DateTime
+  etaAt       DateTime?
+  deliveredAt DateTime?
+  progress    Int            @default(0)
+  priceCents  Int            @default(0)
+  notes       String?
+  events      ShipmentEvent[]
+  documents   ShipmentDocument[]
+  comments    ShipmentComment[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model ShipmentEvent {
+  id         String    @id @default(cuid())
+  shipmentId String
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  label      String
+  occurredAt DateTime?
+  done       Boolean   @default(false)
+  sortOrder  Int       @default(0)
+}
+
+model ShipmentDocument {
+  id         String   @id @default(cuid())
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  name       String
+  mimeType   String
+  sizeBytes  Int
+  data       Bytes
+  uploadedAt DateTime @default(now())
+}
+
+model ShipmentComment {
+  id         String   @id @default(cuid())
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  body       String
+  createdAt  DateTime @default(now())
+}
+
+model TruckPosition {
+  id         String   @id @default(cuid())
+  truckId    String
+  truck      Truck    @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  lat        Float
+  lng        Float
+  speedMph   Float?
+  headingDeg Float?
+  recordedAt DateTime @default(now())
+}
+
+model Message {
+  id         String    @id @default(cuid())
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  text       String
+  auto       Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+}
