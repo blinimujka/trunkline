@@ -8,7 +8,7 @@ const STATUS_OPTIONS = [
 ];
 
 type Carrier = {
-  name: string;
+  name?: string;
   contactName?: string | null;
   phone?: string | null;
   email?: string | null;
@@ -33,7 +33,7 @@ export default function CarrierFormFields({ carrier }: { carrier?: Carrier }) {
   return (
     <>
       <Field label="Company name *">
-        <input name="name" required defaultValue={c.name} placeholder="Acme Logistics LLC" className="field" />
+        <input name="name" required defaultValue={c.name ?? ""} placeholder="Acme Logistics LLC" className="field" />
       </Field>
 
       <div className="grid grid-cols-2 gap-[10px]">

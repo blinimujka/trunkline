@@ -14,7 +14,7 @@ export default async function ShipmentsPage({
 }) {
   const { status = "all", customer = "", origin = "", destination = "" } = await searchParams;
 
-  const activeStatuses = ["TRANSIT", "RISK", "DELAYED"] as const;
+  const activeStatuses: ("TRANSIT" | "RISK" | "DELAYED")[] = ["TRANSIT", "RISK", "DELAYED"];
 
   const statusWhere =
     status === "all"
