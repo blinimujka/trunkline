@@ -445,7 +445,6 @@ export async function updateTruck(id: string, formData: FormData) {
         maxPallets: optPositiveInt(f.str("maxPallets")),
         maxWeightKg: optPositiveInt(f.str("maxWeightKg")),
         maxVolumeM3: optPositiveFloat(f.str("maxVolumeM3")),
-        capacityMaxLb: Math.max(0, f.int("capacityMaxLb", 8000)),
         lastServiceAt: f.optDate("lastServiceAt"),
         refrigerated,
       },
@@ -480,7 +479,6 @@ export async function createTruck(formData: FormData) {
         maxPallets: optPositiveInt(f.str("maxPallets")),
         maxWeightKg: optPositiveInt(f.str("maxWeightKg")),
         maxVolumeM3: optPositiveFloat(f.str("maxVolumeM3")),
-        capacityMaxLb: Math.max(0, f.int("capacityMaxLb", 8000)),
         refrigerated: formData.get("refrigerated") === "on",
       },
     });

@@ -71,14 +71,9 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
             <Field label="Location">
               <input name="location" defaultValue={truck.location ?? ""} placeholder="Denver, CO" className="field" />
             </Field>
-            <div className="grid grid-cols-2 gap-[10px]">
-              <Field label="Odometer (mi)">
-                <input name="miles" type="number" min={0} defaultValue={truck.miles} className="field" />
-              </Field>
-              <Field label="Capacity (lb)">
-                <input name="capacityMaxLb" type="number" min={0} defaultValue={truck.capacityMaxLb} className="field" />
-              </Field>
-            </div>
+            <Field label="Odometer (mi)">
+              <input name="miles" type="number" min={0} defaultValue={truck.miles} className="field" />
+            </Field>
             <div className="grid grid-cols-3 gap-[10px]">
               <Field label="Max pallets (PLT)">
                 <input name="maxPallets" type="number" min={0} placeholder="e.g. 32" defaultValue={truck.maxPallets ?? ""} className="field" />

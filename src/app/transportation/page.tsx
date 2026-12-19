@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { TRUCK_STATUS, fmtDate } from "@/lib/format";
 import { SEVERITY_META, getThresholds, getVehicleAlerts, summarizeVehicleAlerts, type Severity, type Thresholds, type VehicleAlert } from "@/lib/alerts";
 import { VEHICLE_DOC_LABEL } from "@/lib/documents";
+import { palletFill, type LoadLike } from "@/lib/capacity";
 import type { VehicleDocType } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,8 @@ export default async function TransportationPage({
     ? new Set(vehicleAlerts.filter((a) => a.type === docFilter.doc && (!docFilter.sev || a.severity === docFilter.sev)).map((a) => a.truckId))
     : null;
 
-  const [allTrucks, carriers] = await Promise.all([
+  const [openLoads, allTrucks, carriers] = await Promise.all([
+    db.load.findMany({ where: { truckId: { not: null }, shipment: { status: { notIn: ["DELIVERED", "CANCELLED"] } } } }),
     db.truck.findMany({
       where: status === "all" || tab !== "fleet" ? {} : { status: status as "ACTIVE" | "IDLE" | "MAINTENANCE" | "OFFLINE" },
       include: { driver: true },
@@ -67,7 +69,7 @@ export default async function TransportationPage({
         </div>
 
         {tab === "fleet" ? (
-          <FleetTab trucks={trucks} status={status} alerts={vehicleAlerts} thresholds={thresholds} docFilter={docFilter} />
+          <FleetTab trucks={trucks} openLoads={openLoads} status={status} alerts={vehicleAlerts} thresholds={thresholds} docFilter={docFilter} />
         ) : (
           <CarriersTab carriers={carriers} />
         )}
@@ -153,12 +155,14 @@ function ComplianceButton({ alerts, thresholds }: { alerts: VehicleAlert[]; thre
 
 function FleetTab({
   trucks,
+  openLoads,
   status,
   alerts,
   thresholds,
   docFilter,
 }: {
   trucks: TruckWithDriver[];
+  openLoads: (LoadLike & { truckId: string | null })[];
   status: string;
   alerts: VehicleAlert[];
   thresholds: Thresholds;
@@ -190,7 +194,7 @@ function FleetTab({
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3.5">
           {trucks.map((t) => {
-            const capPct = t.capacityMaxLb ? Math.round((t.capacityUsedLb / t.capacityMaxLb) * 100) : 0;
+            const fill = palletFill(t, openLoads.filter((l) => l.truckId === t.id));
             return (
               <div key={t.id} className="rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-[15px] shadow-[var(--shadow-sm)]">
                 <div className="mb-[10px] flex items-start justify-between">
@@ -229,7 +233,11 @@ function FleetTab({
                   )}
                 </div>
                 <div className="mt-[11px] flex gap-[10px]">
-                  <MiniGauge label="Load" pct={capPct} color="var(--accent)" />
+                  {fill ? (
+                    <MiniGauge label="Load (PLT)" pct={fill.pct} color={fill.pct >= 100 ? "var(--serious)" : "var(--accent)"} />
+                  ) : (
+                    <span className="text-[10.5px] text-[var(--ink-mute)]">Set max pallets to track load</span>
+                  )}
                 </div>
                 <div className="mt-[12px] flex justify-end border-t border-[var(--border)] pt-[10px]">
                   <Link href={`/trucks/${t.id}/edit`} className="text-[12px] font-bold text-[var(--accent)] hover:underline">

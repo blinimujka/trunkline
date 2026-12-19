@@ -121,8 +121,6 @@ model Truck {
   location       String?
   miles          Int               @default(0)
   lastServiceAt  DateTime?
-  capacityUsedLb Int               @default(0)
-  capacityMaxLb  Int               @default(8000)
   maxPallets     Int?
   maxWeightKg    Int?
   maxVolumeM3    Float?

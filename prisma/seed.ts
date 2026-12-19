@@ -112,16 +112,16 @@ async function main() {
 
   const trucks = await Promise.all(
     [
-      { plate: "CO-4471", model: "Freightliner Cascadia", status: "ACTIVE" as const, location: "I-70, nr Kansas City", miles: 184220, lastServiceAt: new Date("2026-10-02"), capacityUsedLb: 6600, capacityMaxLb: 8000, driverId: emp["Marcus Webb"].id },
-      { plate: "TX-8832", model: "Kenworth T680", status: "ACTIVE" as const, location: "I-35, nr Dallas", miles: 96410, lastServiceAt: new Date("2026-10-18"), capacityUsedLb: 7200, capacityMaxLb: 9000, driverId: emp["Alina Reyes"].id },
-      { plate: "IL-1190", model: "Peterbilt 579", status: "ACTIVE" as const, location: "I-55, nr Chicago", miles: 211080, lastServiceAt: new Date("2026-09-29"), capacityUsedLb: 5100, capacityMaxLb: 8500, driverId: emp["Josh Tanaka"].id },
-      { plate: "GA-5523", model: "Volvo VNL", status: "ACTIVE" as const, location: "I-40, nr Memphis", miles: 145300, lastServiceAt: new Date("2026-10-21"), capacityUsedLb: 8100, capacityMaxLb: 8800, driverId: emp["Dana Pruitt"].id },
-      { plate: "OH-3302", model: "Freightliner Cascadia", status: "ACTIVE" as const, location: "I-70, nr Columbus", miles: 67900, lastServiceAt: new Date("2026-11-01"), capacityUsedLb: 3900, capacityMaxLb: 8000, driverId: emp["Sam Okafor"].id },
-      { plate: "AZ-9015", model: "Kenworth T680", status: "IDLE" as const, location: "Phoenix yard", miles: 132400, lastServiceAt: new Date("2026-10-10"), capacityUsedLb: 0, capacityMaxLb: 8200 },
-      { plate: "MO-2240", model: "Peterbilt 579", status: "IDLE" as const, location: "Kansas City yard", miles: 88750, lastServiceAt: new Date("2026-10-28"), capacityUsedLb: 0, capacityMaxLb: 8500 },
-      { plate: "TN-6671", model: "Volvo VNL", status: "MAINTENANCE" as const, location: "Memphis depot bay 2", miles: 198600, lastServiceAt: new Date("2026-11-06"), capacityUsedLb: 0, capacityMaxLb: 8800 },
-      { plate: "IN-4418", model: "Freightliner Cascadia", status: "MAINTENANCE" as const, location: "Indianapolis depot", miles: 176200, lastServiceAt: new Date("2026-11-05"), capacityUsedLb: 0, capacityMaxLb: 8000 },
-      { plate: "NM-7703", model: "Kenworth T680", status: "OFFLINE" as const, location: "Albuquerque yard", miles: 224900, lastServiceAt: new Date("2026-09-02"), capacityUsedLb: 0, capacityMaxLb: 9000 },
+      { plate: "CO-4471", model: "Freightliner Cascadia", status: "ACTIVE" as const, location: "I-70, nr Kansas City", miles: 184220, lastServiceAt: new Date("2026-10-02"), driverId: emp["Marcus Webb"].id },
+      { plate: "TX-8832", model: "Kenworth T680", status: "ACTIVE" as const, location: "I-35, nr Dallas", miles: 96410, lastServiceAt: new Date("2026-10-18"), driverId: emp["Alina Reyes"].id },
+      { plate: "IL-1190", model: "Peterbilt 579", status: "ACTIVE" as const, location: "I-55, nr Chicago", miles: 211080, lastServiceAt: new Date("2026-09-29"), driverId: emp["Josh Tanaka"].id },
+      { plate: "GA-5523", model: "Volvo VNL", status: "ACTIVE" as const, location: "I-40, nr Memphis", miles: 145300, lastServiceAt: new Date("2026-10-21"), driverId: emp["Dana Pruitt"].id },
+      { plate: "OH-3302", model: "Freightliner Cascadia", status: "ACTIVE" as const, location: "I-70, nr Columbus", miles: 67900, lastServiceAt: new Date("2026-11-01"), driverId: emp["Sam Okafor"].id },
+      { plate: "AZ-9015", model: "Kenworth T680", status: "IDLE" as const, location: "Phoenix yard", miles: 132400, lastServiceAt: new Date("2026-10-10") },
+      { plate: "MO-2240", model: "Peterbilt 579", status: "IDLE" as const, location: "Kansas City yard", miles: 88750, lastServiceAt: new Date("2026-10-28") },
+      { plate: "TN-6671", model: "Volvo VNL", status: "MAINTENANCE" as const, location: "Memphis depot bay 2", miles: 198600, lastServiceAt: new Date("2026-11-06") },
+      { plate: "IN-4418", model: "Freightliner Cascadia", status: "MAINTENANCE" as const, location: "Indianapolis depot", miles: 176200, lastServiceAt: new Date("2026-11-05") },
+      { plate: "NM-7703", model: "Kenworth T680", status: "OFFLINE" as const, location: "Albuquerque yard", miles: 224900, lastServiceAt: new Date("2026-09-02") },
     ].map((t) => prisma.truck.create({ data: t }))
   );
   const truck = Object.fromEntries(trucks.map((t) => [t.plate, t]));

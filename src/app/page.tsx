@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { SHIPMENT_STATUS, TRUCK_STATUS, fmtDateTime, initials } from "@/lib/format";
 import { cityToHub } from "@/lib/hubs";
 import { getSession } from "@/lib/auth";
+import { palletFill } from "@/lib/capacity";
 import { SEVERITY_META, dueText, getEmployeeAlerts, getShipmentAlerts, getThresholds, getVehicleAlerts } from "@/lib/alerts";
 
 function greeting() {
@@ -28,7 +29,8 @@ export default async function DashboardPage() {
 
   const thresholds = await getThresholds();
   const [vehicleAlerts, employeeAlerts, shipmentAlerts] = await Promise.all([getVehicleAlerts(thresholds), getEmployeeAlerts(thresholds), getShipmentAlerts()]);
-  const [shipments, trucks, drivers, messages] = await Promise.all([
+  const [openLoads, shipments, trucks, drivers, messages] = await Promise.all([
+    db.load.findMany({ where: { truckId: { not: null }, shipment: { status: { notIn: ["DELIVERED", "CANCELLED"] } } } }),
     db.shipment.findMany({ include: { customer: true, truck: true }, orderBy: { createdAt: "desc" } }),
     db.truck.findMany({ include: { driver: true }, orderBy: { plate: "asc" } }),
     db.employee.findMany({ where: { role: "Driver" }, orderBy: { name: "asc" } }),
@@ -40,13 +42,16 @@ export default async function DashboardPage() {
   const delivered = shipments.filter((s) => s.status === "DELIVERED");
   const activeTrucks = trucks.filter((t) => t.status === "ACTIVE");
 
-  const capUsed = activeTrucks.reduce((a, t) => a + t.capacityUsedLb, 0);
-  const capMax = activeTrucks.reduce((a, t) => a + t.capacityMaxLb, 0) || 1;
-  const capacityPct = (capUsed / capMax) * 100;
+  // Fleet capacity in pallets: loads on open shipments vs. the max pallets of active trucks that have one set
+  const fills = activeTrucks
+    .map((t) => ({ truck: t, fill: palletFill(t, openLoads.filter((l) => l.truckId === t.id)) }))
+    .filter((x): x is { truck: (typeof activeTrucks)[number]; fill: NonNullable<ReturnType<typeof palletFill>> } => x.fill !== null);
+  const capUsed = fills.reduce((a, x) => a + x.fill.usedPallets, 0);
+  const capMax = fills.reduce((a, x) => a + (x.truck.maxPallets ?? 0), 0);
+  const capacityPct = capMax ? (capUsed / capMax) * 100 : 0;
 
-  const featuredLoad = [...activeTrucks]
-    .filter((t) => t.capacityMaxLb > 0)
-    .sort((a, b) => b.capacityUsedLb / b.capacityMaxLb - a.capacityUsedLb / a.capacityMaxLb)[0];
+  const featured = [...fills].filter((x) => x.fill.usedPallets > 0).sort((a, b) => b.fill.pct - a.fill.pct)[0];
+  const featuredLoad = featured ? { ...featured.truck, ...featured.fill } : undefined;
 
   const fleetCounts = (["ACTIVE", "IDLE", "MAINTENANCE", "OFFLINE"] as const).map((status) => ({
     status,
@@ -141,9 +146,12 @@ export default async function DashboardPage() {
             </div>
           </Panel>
           <Panel>
-            <PanelHead title="Fleet capacity" sub="Cargo volume in use (active trucks)" />
+            <PanelHead title="Fleet capacity" sub="Pallets loaded on open shipments (active trucks)" />
             <div className="p-[12px_18px_18px]">
-              <Gauge pct={capacityPct} sub={`of ${capMax.toLocaleString()} lb active fleet capacity`} />
+              <Gauge
+                pct={capacityPct}
+                sub={capMax ? `${capUsed.toLocaleString()} of ${capMax.toLocaleString()} PLT active fleet capacity` : "Set max pallets on your trucks to see fleet capacity"}
+              />
             </div>
           </Panel>
         </div>
@@ -326,8 +334,8 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function FeaturedLoad({ truck }: { truck: { plate: string; capacityUsedLb: number; capacityMaxLb: number } }) {
-  const pct = Math.round((truck.capacityUsedLb / truck.capacityMaxLb) * 100);
+function FeaturedLoad({ truck }: { truck: { plate: string; maxPallets: number | null; usedPallets: number; pct: number } }) {
+  const pct = truck.pct;
   const fillWidth = (150 * pct) / 100;
   return (
     <>
@@ -358,7 +366,7 @@ function FeaturedLoad({ truck }: { truck: { plate: string; capacityUsedLb: numbe
       <div className="flex w-full justify-between text-[11.5px] font-semibold text-[var(--ink-2)]">
         <span>Load</span>
         <b className="font-mono text-[var(--ink)]">
-          {truck.capacityUsedLb.toLocaleString()} / {truck.capacityMaxLb.toLocaleString()} lb
+          {truck.usedPallets.toLocaleString()} / {(truck.maxPallets ?? 0).toLocaleString()} PLT
         </b>
       </div>
     </>

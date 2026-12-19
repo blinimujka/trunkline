@@ -62,3 +62,11 @@ export function remainingLabel(caps: TruckCaps, existing: LoadLike[]): string {
   if (caps.maxVolumeM3 != null) parts.push(`${n(caps.maxVolumeM3 - used.volumeM3)}/${n(caps.maxVolumeM3)} m³`);
   return parts.join(" · ");
 }
+
+/** How full a truck is, by pallets (FTL = 100%). null when the truck has no pallet capacity set. */
+export function palletFill(caps: TruckCaps, loads: LoadLike[]): { usedPallets: number; pct: number } | null {
+  if (!caps.maxPallets) return null;
+  const u = sumUsage(loads);
+  const pct = u.full ? 100 : Math.min(100, Math.round((u.pallets / caps.maxPallets) * 100));
+  return { usedPallets: u.full ? caps.maxPallets : u.pallets, pct };
+}
