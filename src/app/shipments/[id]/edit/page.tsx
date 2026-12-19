@@ -3,6 +3,7 @@ import TopBar from "@/components/TopBar";
 import { GhostLink, Panel } from "@/components/ui";
 import { Field, FieldStyles, SubmitButton, toDateTimeInput } from "@/components/form";
 import DeleteSection from "@/components/DeleteSection";
+import LocationPicker from "@/components/LocationPicker";
 import TransportSelector from "../../new/TransportSelector";
 import { db } from "@/lib/db";
 import { SHIPMENT_STATUS } from "@/lib/format";
@@ -52,12 +53,22 @@ export default async function EditShipmentPage({ params }: { params: Promise<{ i
             </Field>
 
             <div className="grid grid-cols-2 gap-[10px]">
-              <Field label="Origin">
-                <input name="origin" required defaultValue={shipment.origin} className="field" />
-              </Field>
-              <Field label="Destination">
-                <input name="destination" required defaultValue={shipment.destination} className="field" />
-              </Field>
+              <LocationPicker
+                name="origin"
+                label="Origin"
+                defaultCountry={shipment.originCountry ?? ""}
+                defaultCity={shipment.originCity ?? ""}
+                defaultZip={shipment.originZip ?? ""}
+                legacyText={shipment.originCity ? undefined : shipment.origin}
+              />
+              <LocationPicker
+                name="destination"
+                label="Destination"
+                defaultCountry={shipment.destinationCountry ?? ""}
+                defaultCity={shipment.destinationCity ?? ""}
+                defaultZip={shipment.destinationZip ?? ""}
+                legacyText={shipment.destinationCity ? undefined : shipment.destination}
+              />
             </div>
 
             <TransportSelector

@@ -20,7 +20,9 @@ export default function LayoutShell({
   return (
     <div className="flex min-h-screen">
       <Sidebar session={session} />
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1">
+        {children}
+      </div>
     </div>
   );
 }

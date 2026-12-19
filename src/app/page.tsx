@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { SHIPMENT_STATUS, TRUCK_STATUS, fmtDateTime, initials } from "@/lib/format";
 import { cityToHub } from "@/lib/hubs";
 import { getSession } from "@/lib/auth";
+import { SEVERITY_META, dueText, getEmployeeAlerts, getShipmentAlerts, getThresholds, getVehicleAlerts } from "@/lib/alerts";
 
 function greeting() {
   const h = new Date().getHours();
@@ -25,6 +26,8 @@ export default async function DashboardPage() {
   const session = await getSession();
   const firstName = session?.name.split(" ")[0] ?? "there";
 
+  const thresholds = await getThresholds();
+  const [vehicleAlerts, employeeAlerts, shipmentAlerts] = await Promise.all([getVehicleAlerts(thresholds), getEmployeeAlerts(thresholds), getShipmentAlerts()]);
   const [shipments, trucks, drivers, messages] = await Promise.all([
     db.shipment.findMany({ include: { customer: true, truck: true }, orderBy: { createdAt: "desc" } }),
     db.truck.findMany({ include: { driver: true }, orderBy: { plate: "asc" } }),
@@ -40,9 +43,6 @@ export default async function DashboardPage() {
   const capUsed = activeTrucks.reduce((a, t) => a + t.capacityUsedLb, 0);
   const capMax = activeTrucks.reduce((a, t) => a + t.capacityMaxLb, 0) || 1;
   const capacityPct = (capUsed / capMax) * 100;
-
-  const avgFuel = trucks.length ? Math.round(trucks.reduce((a, t) => a + t.fuelPct, 0) / trucks.length) : 0;
-  const lowestFuel = [...trucks].sort((a, b) => a.fuelPct - b.fuelPct)[0];
 
   const featuredLoad = [...activeTrucks]
     .filter((t) => t.capacityMaxLb > 0)
@@ -148,38 +148,8 @@ export default async function DashboardPage() {
           </Panel>
         </div>
 
-        {/* fuel / featured load / notify */}
-        <div className="mb-3.5 grid grid-cols-3 gap-3.5 max-[1080px]:grid-cols-1">
-          <Panel>
-            <PanelHead title="Fuel levels" sub="Across the fleet" />
-            <div className="p-[12px_18px_18px]">
-              <div className="mb-3 flex gap-[18px]">
-                <div>
-                  <div className="font-display text-[19px] font-extrabold">{avgFuel}%</div>
-                  <div className="text-[10.5px] font-semibold tracking-wide text-[var(--ink-mute)] uppercase">Avg level</div>
-                </div>
-                <div>
-                  <div className="font-display text-[19px] font-extrabold">{lowestFuel?.plate ?? "—"}</div>
-                  <div className="text-[10.5px] font-semibold tracking-wide text-[var(--ink-mute)] uppercase">Lowest ({lowestFuel?.fuelPct}%)</div>
-                </div>
-              </div>
-              <div className="flex flex-col gap-[6px]">
-                {trucks.map((t) => (
-                  <div key={t.id} className="flex items-center gap-2">
-                    <span className="w-[62px] flex-none font-mono text-[10.5px] text-[var(--ink-mute)]">{t.plate}</span>
-                    <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${t.fuelPct}%`, background: t.fuelPct < 25 ? "var(--critical)" : t.fuelPct < 50 ? "var(--warning)" : "var(--good)" }}
-                      />
-                    </div>
-                    <span className="w-[30px] flex-none text-right font-mono text-[10.5px] text-[var(--ink-2)]">{t.fuelPct}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Panel>
-
+        {/* featured load / notify */}
+        <div className="mb-3.5 grid grid-cols-2 gap-3.5 max-[1080px]:grid-cols-1">
           <Panel>
             <PanelHead title="Featured load" sub={featuredLoad ? `${featuredLoad.plate} · ${featuredLoad.location}` : "No active loads"} />
             <div className="flex flex-col items-center gap-2 p-[12px_18px_18px]">
@@ -253,6 +223,46 @@ export default async function DashboardPage() {
           </Panel>
         </div>
 
+        {/* alerts by area (shared Expiry & Alerts service) */}
+        <Panel className="mb-3.5">
+          <PanelHead title="Alerts" sub={`Documents expired or due within ${thresholds.soonDays} days, and shipment problems`} />
+          <div className="grid grid-cols-3 gap-5 p-[12px_18px_18px] max-[1080px]:grid-cols-1">
+            <AlertGroup
+              title="Transportation"
+              empty="All vehicle documents are up to date."
+              moreHref="/transportation?tab=fleet"
+              items={vehicleAlerts.map((a) => ({
+                key: `${a.truckId}${a.type}`,
+                color: SEVERITY_META[a.severity].color,
+                text: `${a.plate} · ${a.label} ${dueText(a.expiryDate)}`,
+                href: `/transportation?tab=fleet&doc=${a.type}&sev=${a.severity}`,
+              }))}
+            />
+            <AlertGroup
+              title="Employees"
+              empty="No employee documents expiring."
+              moreHref="/employees?expiring=1"
+              items={employeeAlerts.map((a) => ({
+                key: `${a.employeeId}${a.type}`,
+                color: SEVERITY_META[a.severity].color,
+                text: `${a.name} · ${a.label} ${dueText(a.expiryDate)}`,
+                href: "/employees?expiring=1",
+              }))}
+            />
+            <AlertGroup
+              title="Shipments"
+              empty="No shipment problems."
+              moreHref="/shipments?status=current"
+              items={shipmentAlerts.map((a, i) => ({
+                key: `${a.shipmentId}${a.kind}${i}`,
+                color: a.kind === "over-capacity" ? "var(--serious)" : a.kind === "past-eta" ? "var(--critical)" : "var(--warning)",
+                text: a.text,
+                href: a.href,
+              }))}
+            />
+          </div>
+        </Panel>
+
         {/* alerts / fleet status */}
         <div className="grid grid-cols-2 gap-3.5 max-[1080px]:grid-cols-1">
           <Panel>
@@ -316,7 +326,7 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function FeaturedLoad({ truck }: { truck: { plate: string; capacityUsedLb: number; capacityMaxLb: number; fuelPct: number } }) {
+function FeaturedLoad({ truck }: { truck: { plate: string; capacityUsedLb: number; capacityMaxLb: number } }) {
   const pct = Math.round((truck.capacityUsedLb / truck.capacityMaxLb) * 100);
   const fillWidth = (150 * pct) / 100;
   return (
@@ -351,11 +361,50 @@ function FeaturedLoad({ truck }: { truck: { plate: string; capacityUsedLb: numbe
           {truck.capacityUsedLb.toLocaleString()} / {truck.capacityMaxLb.toLocaleString()} lb
         </b>
       </div>
-      <div className="flex w-full justify-between text-[11.5px] font-semibold text-[var(--ink-2)]">
-        <span>Fuel</span>
-        <b className="font-mono text-[var(--ink)]">{truck.fuelPct}%</b>
-      </div>
     </>
+  );
+}
+
+function AlertGroup({
+  title,
+  items,
+  empty,
+  moreHref,
+}: {
+  title: string;
+  items: { key: string; color: string; text: string; href: string }[];
+  empty: string;
+  moreHref: string;
+}) {
+  const shown = items.slice(0, 5);
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-wider text-[var(--ink-mute)] uppercase">
+        {title}
+        <span className="rounded-full bg-[var(--surface-2)] px-[7px] py-[1px] text-[10.5px]">{items.length}</span>
+      </div>
+      {items.length === 0 ? (
+        <div className="text-[12.5px] text-[var(--ink-mute)]">{empty}</div>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {shown.map((i) => (
+            <li key={i.key}>
+              <Link href={i.href} className="flex items-start gap-2 rounded-[8px] py-[3px] text-[12.5px] hover:bg-[var(--surface-2)]">
+                <span className="mt-[6px] h-2 w-2 flex-none rounded-full" style={{ background: i.color }} />
+                {i.text}
+              </Link>
+            </li>
+          ))}
+          {items.length > shown.length && (
+            <li>
+              <Link href={moreHref} className="text-[12px] font-bold text-[var(--accent)] hover:underline">
+                +{items.length - shown.length} more →
+              </Link>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 

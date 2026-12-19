@@ -4,6 +4,9 @@ import { FilterChip, PrimaryLink } from "@/components/ui";
 import StatusPill from "@/components/StatusPill";
 import { db } from "@/lib/db";
 import { TRUCK_STATUS, fmtDate } from "@/lib/format";
+import { SEVERITY_META, getThresholds, getVehicleAlerts, summarizeVehicleAlerts, type Severity, type Thresholds, type VehicleAlert } from "@/lib/alerts";
+import { VEHICLE_DOC_LABEL } from "@/lib/documents";
+import type { VehicleDocType } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +21,20 @@ type Tab = "fleet" | "carriers";
 export default async function TransportationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; status?: string }>;
+  searchParams: Promise<{ tab?: string; status?: string; doc?: string; sev?: string }>;
 }) {
-  const { tab: tabRaw, status = "all" } = await searchParams;
+  const { tab: tabRaw, status = "all", doc = "", sev = "" } = await searchParams;
   const tab: Tab = tabRaw === "carriers" ? "carriers" : "fleet";
 
-  const [trucks, carriers] = await Promise.all([
+  const thresholds = await getThresholds();
+  const vehicleAlerts = tab === "fleet" ? await getVehicleAlerts(thresholds) : [];
+  // Filter coming from the compliance button / Dashboard: trucks with this document type (and level) in alert.
+  const docFilter = doc in VEHICLE_DOC_LABEL ? { doc: doc as VehicleDocType, sev: sev in SEVERITY_META ? (sev as Severity) : null } : null;
+  const alertTruckIds = docFilter
+    ? new Set(vehicleAlerts.filter((a) => a.type === docFilter.doc && (!docFilter.sev || a.severity === docFilter.sev)).map((a) => a.truckId))
+    : null;
+
+  const [allTrucks, carriers] = await Promise.all([
     db.truck.findMany({
       where: status === "all" || tab !== "fleet" ? {} : { status: status as "ACTIVE" | "IDLE" | "MAINTENANCE" | "OFFLINE" },
       include: { driver: true },
@@ -31,6 +42,7 @@ export default async function TransportationPage({
     }),
     db.carrier.findMany({ orderBy: { name: "asc" } }),
   ]);
+  const trucks = alertTruckIds ? allTrucks.filter((t) => alertTruckIds.has(t.id)) : allTrucks;
 
   const addButton =
     tab === "fleet" ? (
@@ -55,7 +67,7 @@ export default async function TransportationPage({
         </div>
 
         {tab === "fleet" ? (
-          <FleetTab trucks={trucks} status={status} />
+          <FleetTab trucks={trucks} status={status} alerts={vehicleAlerts} thresholds={thresholds} docFilter={docFilter} />
         ) : (
           <CarriersTab carriers={carriers} />
         )}
@@ -98,16 +110,80 @@ const FLEET_FILTERS = [
 
 type TruckWithDriver = Awaited<ReturnType<typeof db.truck.findMany>>[number] & { driver?: { name: string } | null };
 
-function FleetTab({ trucks, status }: { trucks: TruckWithDriver[]; status: string }) {
+function ComplianceButton({ alerts, thresholds }: { alerts: VehicleAlert[]; thresholds: Thresholds }) {
+  const rows = summarizeVehicleAlerts(alerts);
+  const worst = alerts[0] ? SEVERITY_META[alerts[0].severity] : null;
+  const phrase = (sv: Severity) =>
+    sv === "expired" ? "expired" : sv === "urgent" ? `due within ${thresholds.urgentDays} days` : `due within ${thresholds.soonDays} days`;
+  return (
+    <details className="relative">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-[7px] text-[12.5px] font-bold shadow-[var(--shadow-sm)]">
+        <span aria-hidden>{alerts.length ? "⚠️" : "✅"}</span> Compliance
+        <span
+          className="rounded-full px-[7px] py-[1px] text-[10.5px] font-bold text-white"
+          style={{ background: worst?.color ?? "var(--good)" }}
+        >
+          {alerts.length}
+        </span>
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 w-[360px] rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-sm)]">
+        {rows.length === 0 ? (
+          <p className="p-1 text-[12.5px] text-[var(--ink-mute)]">All vehicle documents are up to date.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {rows.map((r) => (
+              <li key={`${r.type}${r.severity}`}>
+                <Link
+                  href={`/transportation?tab=fleet&doc=${r.type}&sev=${r.severity}`}
+                  className="flex items-center gap-2 rounded-[9px] px-2 py-[6px] text-[12.5px] hover:bg-[var(--surface-2)]"
+                >
+                  <span className="h-2 w-2 flex-none rounded-full" style={{ background: SEVERITY_META[r.severity].color }} />
+                  <span>
+                    <b>{r.count}</b> × {r.label} {phrase(r.severity)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function FleetTab({
+  trucks,
+  status,
+  alerts,
+  thresholds,
+  docFilter,
+}: {
+  trucks: TruckWithDriver[];
+  status: string;
+  alerts: VehicleAlert[];
+  thresholds: Thresholds;
+  docFilter: { doc: VehicleDocType; sev: Severity | null } | null;
+}) {
   return (
     <>
-      <div className="mb-3.5 flex flex-wrap gap-2.5">
+      <div className="mb-3.5 flex flex-wrap items-center gap-2.5">
         {FLEET_FILTERS.map((f) => (
           <FilterChip key={f.key} href={`/transportation?tab=fleet&status=${f.key}`} active={status === f.key}>
             {f.label}
           </FilterChip>
         ))}
+        <div className="ml-auto">
+          <ComplianceButton alerts={alerts} thresholds={thresholds} />
+        </div>
       </div>
+      {docFilter && (
+        <p className="mb-3 text-[12.5px] text-[var(--ink-2)]">
+          Showing trucks with <b>{VEHICLE_DOC_LABEL[docFilter.doc]}</b> {docFilter.sev ? SEVERITY_META[docFilter.sev].label.toLowerCase() : "in alert"} ·{" "}
+          <Link href="/transportation?tab=fleet" className="font-bold text-[var(--accent)] hover:underline">
+            Clear filter
+          </Link>
+        </p>
+      )}
 
       {trucks.length === 0 ? (
         <EmptyState icon="🚛" label="No trucks match this filter." />
@@ -124,14 +200,35 @@ function FleetTab({ trucks, status }: { trucks: TruckWithDriver[]; status: strin
                   </div>
                   <StatusPill tone={TRUCK_STATUS[t.status].pill} label={TRUCK_STATUS[t.status].label} />
                 </div>
+                {(() => {
+                  const mine = alerts.filter((a) => a.truckId === t.id);
+                  if (!mine.length) return null;
+                  const m = SEVERITY_META[mine[0].severity];
+                  return (
+                    <div className="mb-[9px] rounded-[9px] px-2 py-[5px] text-[11px] font-bold" style={{ background: m.wash, color: m.color }}>
+                      {mine.length} document alert{mine.length > 1 ? "s" : ""} · {mine[0].label} {m.label.toLowerCase()}
+                    </div>
+                  );
+                })()}
                 <div className="flex flex-col gap-[6px] text-[12px] text-[var(--ink-2)]">
                   <Row k="Driver" v={t.driver?.name ?? "—"} />
                   <Row k="Location" v={t.location ?? "—"} />
                   <Row k="Odometer" v={`${t.miles.toLocaleString()} mi`} />
                   <Row k="Last service" v={fmtDate(t.lastServiceAt)} />
+                  {(t.maxPallets || t.maxWeightKg || t.maxVolumeM3) && (
+                    <Row
+                      k="Capacity"
+                      v={[
+                        t.maxPallets ? `${t.maxPallets} PLT` : null,
+                        t.maxWeightKg ? `${t.maxWeightKg.toLocaleString()} kg` : null,
+                        t.maxVolumeM3 ? `${t.maxVolumeM3} m³` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                  )}
                 </div>
                 <div className="mt-[11px] flex gap-[10px]">
-                  <MiniGauge label="Fuel" pct={t.fuelPct} color={t.fuelPct < 25 ? "var(--critical)" : t.fuelPct < 50 ? "var(--warning)" : "var(--good)"} />
                   <MiniGauge label="Load" pct={capPct} color="var(--accent)" />
                 </div>
                 <div className="mt-[12px] flex justify-end border-t border-[var(--border)] pt-[10px]">

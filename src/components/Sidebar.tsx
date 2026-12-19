@@ -19,13 +19,14 @@ const NAV = [
     items: [
       { href: "/employees", label: "Employees", icon: "users" },
       { href: "/customers", label: "Customers", icon: "building" },
-      { href: "/contracts", label: "Contracts", icon: "file" },
+      { href: "/tenders", label: "Tenders", icon: "file" },
     ],
   },
   {
     section: "Settings",
     items: [
       { href: "/settings/notifications", label: "WhatsApp", icon: "whatsapp" },
+      { href: "/settings/alerts", label: "Alert thresholds", icon: "file" },
     ],
   },
 ];

@@ -3,6 +3,9 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { EMPLOYEE_DOCS, VEHICLE_DOCS, assertAttachment, isDriver } from "@/lib/documents";
+import type { LoadUnit } from "@prisma/client";
+import { COUNTRY_NAME, placeText } from "@/lib/countries";
 import { sendWhatsApp, templates, getProviderStatus } from "@/lib/whatsapp";
 
 // ---------- WhatsApp notification helper (used by shipment actions) ----------
@@ -170,17 +173,20 @@ function parseTransport(raw: string): { truckId?: string; carrierId?: string } {
 
 export async function createShipment(formData: FormData) {
   const customerId = String(formData.get("customerId") || "");
-  const origin = String(formData.get("origin") || "");
-  const destination = String(formData.get("destination") || "");
+  const originPlace = readPlace(formData, "origin");
+  const destinationPlace = readPlace(formData, "destination");
   const transport = parseTransport(String(formData.get("transport") || ""));
   const pickupAt = String(formData.get("pickupAt") || "");
   const priceRaw = parseFloat(String(formData.get("price") || "0"));
   const priceCents = Number.isFinite(priceRaw) && priceRaw > 0 ? Math.round(priceRaw * 100) : 0;
   const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (!customerId || !origin || !destination || !pickupAt) {
+  if (!customerId || !originPlace || !destinationPlace || !pickupAt) {
     throw new Error("Missing required shipment fields");
   }
+  const etaRaw = String(formData.get("etaAt") || "");
+  const etaAt = etaRaw ? parseFormDate(etaRaw) : null;
+  assertEtaNotBeforePickup(parseFormDate(pickupAt), etaAt);
 
   const contract = await db.contract.findFirst({ where: { customerId }, orderBy: { createdAt: "desc" } });
 
@@ -191,10 +197,17 @@ export async function createShipment(formData: FormData) {
       contractId: contract?.id,
       truckId: transport.truckId,
       carrierId: transport.carrierId,
-      origin,
-      destination,
+      origin: originPlace.text,
+      destination: destinationPlace.text,
+      originCountry: originPlace.country,
+      originCity: originPlace.city,
+      originZip: originPlace.zip,
+      destinationCountry: destinationPlace.country,
+      destinationCity: destinationPlace.city,
+      destinationZip: destinationPlace.zip,
       status: "SCHEDULED",
       pickupAt: new Date(pickupAt),
+      etaAt,
       progress: 0,
       priceCents,
       notes,
@@ -267,7 +280,7 @@ export async function deleteCustomer(id: string) {
   });
   if (!customer) throw new Error("Customer not found");
   if (customer._count.shipments > 0 || customer._count.contracts > 0) {
-    throw new Error("Cannot delete a customer that has shipments or contracts");
+    throw new Error("Cannot delete a customer that has shipments or tenders");
   }
 
   await db.customer.delete({ where: { id } });
@@ -306,14 +319,21 @@ const SHIPMENT_STATUSES = ["SCHEDULED", "TRANSIT", "RISK", "DELAYED", "DELIVERED
 export async function updateShipment(id: string, formData: FormData) {
   const f = formReader(formData);
   const customerId = f.str("customerId");
-  const origin = f.str("origin");
-  const destination = f.str("destination");
+  const originPlace = readPlace(formData, "origin");
+  const destinationPlace = readPlace(formData, "destination");
   const pickupAt = f.optDate("pickupAt");
-  if (!customerId || !origin || !destination || !pickupAt) throw new Error("Missing required shipment fields");
+  if (!customerId || !pickupAt) throw new Error("Missing required shipment fields");
 
   const status = f.oneOf("status", SHIPMENT_STATUSES);
   const existing = await db.shipment.findUnique({ where: { id } });
   if (!existing) throw new Error("Shipment not found");
+  // Shipments created before structured places only have text: they may keep it, but not be saved without any place.
+  if (!(originPlace || existing.origin) || !(destinationPlace || existing.destination)) {
+    throw new Error("Missing required shipment fields");
+  }
+
+  const etaAt = f.optDate("etaAt");
+  assertEtaNotBeforePickup(pickupAt, etaAt);
 
   const priceRaw = parseFloat(f.str("price") || "0");
   const priceCents = Number.isFinite(priceRaw) && priceRaw > 0 ? Math.round(priceRaw * 100) : 0;
@@ -326,13 +346,23 @@ export async function updateShipment(id: string, formData: FormData) {
     where: { id },
     data: {
       customerId,
-      origin,
-      destination,
+      ...(originPlace && {
+        origin: originPlace.text,
+        originCountry: originPlace.country,
+        originCity: originPlace.city,
+        originZip: originPlace.zip,
+      }),
+      ...(destinationPlace && {
+        destination: destinationPlace.text,
+        destinationCountry: destinationPlace.country,
+        destinationCity: destinationPlace.city,
+        destinationZip: destinationPlace.zip,
+      }),
       truckId: transport.truckId ?? null,
       carrierId: transport.carrierId ?? null,
       status,
       pickupAt,
-      etaAt: f.optDate("etaAt"),
+      etaAt,
       deliveredAt: delivered ? (existing.deliveredAt ?? new Date()) : null,
       progress: delivered ? 100 : existing.progress,
       priceCents,
@@ -383,6 +413,7 @@ export async function updateTruck(id: string, formData: FormData) {
   const plate = f.str("plate").toUpperCase();
   const model = f.str("model");
   if (!plate || !model) throw new Error("Plate and model are required");
+  const refrigerated = formData.get("refrigerated") === "on";
 
   try {
     await db.truck.update({
@@ -394,11 +425,15 @@ export async function updateTruck(id: string, formData: FormData) {
         location: f.optStr("location"),
         driverId: f.optStr("driverId"),
         miles: Math.max(0, f.int("miles")),
-        fuelPct: Math.min(100, Math.max(0, f.int("fuelPct", 100))),
+        maxPallets: optPositiveInt(f.str("maxPallets")),
+        maxWeightKg: optPositiveInt(f.str("maxWeightKg")),
+        maxVolumeM3: optPositiveFloat(f.str("maxVolumeM3")),
         capacityMaxLb: Math.max(0, f.int("capacityMaxLb", 8000)),
         lastServiceAt: f.optDate("lastServiceAt"),
+        refrigerated,
       },
     });
+    await saveVehicleDocuments(id, refrigerated, formData);
   } catch (e) {
     if (isUniqueViolation(e)) throw new Error(`Another truck already uses plate ${plate}`);
     throw e;
@@ -439,8 +474,10 @@ export async function updateEmployee(id: string, formData: FormData) {
       phone: f.optStr("phone"),
       email: f.optStr("email"),
       status: f.oneOf("status", EMPLOYEE_STATUSES),
+      birthDate: f.optDate("birthDate"),
     },
   });
+  await saveEmployeeDocuments(id, isDriver(role), formData);
 
   revalidatePath("/employees");
   revalidatePath("/trucks");
@@ -463,4 +500,164 @@ export async function deleteEmployee(id: string) {
 /** Date-only input values ("YYYY-MM-DD") parse as UTC midnight; treat them as local midnight instead. */
 function parseFormDate(v: string) {
   return new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00` : v);
+}
+
+function optPositiveInt(v: string) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function optPositiveFloat(v: string) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** ETA must not be before pickup (4.3). */
+function assertEtaNotBeforePickup(pickupAt: Date, etaAt: Date | null) {
+  if (etaAt && etaAt.getTime() < pickupAt.getTime()) {
+    throw new Error("Estimated arrival must be on or after the pickup date");
+  }
+}
+
+type Place = { country: string; city: string; zip: string; text: string };
+
+/**
+ * Read a place (`${prefix}Country/City/Zip`). Country must be from the fixed list, city is required,
+ * ZIP is optional. Returns null when nothing was entered.
+ */
+function readPlace(formData: FormData, prefix: string): Place | null {
+  const get = (k: string) => String(formData.get(`${prefix}${k}`) ?? "").trim();
+  const country = get("Country");
+  const city = get("City");
+  const zip = get("Zip");
+  if (!country && !city && !zip) return null;
+  const label = prefix === "origin" ? "Origin" : "Destination";
+  if (!COUNTRY_NAME[country]) throw new Error(`${label}: pick a country from the list`);
+  if (!city) throw new Error(`${label}: city is required`);
+  return { country, city, zip, text: placeText(country, city, zip) };
+}
+
+// ---------- compliance documents (D-02) ----------
+
+function uploaded(formData: FormData, key: string) {
+  const f = formData.get(key);
+  return f instanceof File && f.size > 0 ? f : null;
+}
+
+async function toAttachment(file: File) {
+  return { name: file.name, mimeType: file.type, sizeBytes: file.size, data: Buffer.from(await file.arrayBuffer()) };
+}
+
+/**
+ * Save the vehicle document rows of the truck form (`doc_<TYPE>_date|number|file`).
+ * ATP/FRC are only handled for refrigerated trucks. Clearing a date removes that document.
+ * A new file is added next to the old ones, so renewals keep history.
+ */
+async function saveVehicleDocuments(truckId: string, refrigerated: boolean, formData: FormData) {
+  const defs = VEHICLE_DOCS.filter((d) => !d.refrigeratedOnly || refrigerated);
+  const input = defs.map((d) => ({
+    d,
+    date: String(formData.get(`doc_${d.type}_date`) ?? "").trim(),
+    number: String(formData.get(`doc_${d.type}_number`) ?? "").trim() || null,
+    file: uploaded(formData, `doc_${d.type}_file`),
+  }));
+  for (const i of input) {
+    if (i.file) assertAttachment(i.file);
+    if (i.file && !i.date) throw new Error(`${i.d.label}: enter the expiry date to attach a file`);
+  }
+  for (const i of input) {
+    const key = { truckId_type: { truckId, type: i.d.type } };
+    if (!i.date) {
+      await db.vehicleDocument.deleteMany({ where: { truckId, type: i.d.type } });
+      continue;
+    }
+    const expiryDate = parseFormDate(i.date);
+    const doc = await db.vehicleDocument.upsert({
+      where: key,
+      update: { expiryDate, documentNumber: i.number },
+      create: { truckId, type: i.d.type, expiryDate, documentNumber: i.number },
+    });
+    if (i.file) await db.attachment.create({ data: { ...(await toAttachment(i.file)), vehicleDocumentId: doc.id } });
+  }
+}
+
+/** Same for employees. Driver documents only for drivers; the contract end date may stay empty (permanent). */
+async function saveEmployeeDocuments(employeeId: string, driver: boolean, formData: FormData) {
+  const defs = EMPLOYEE_DOCS.filter((d) => !d.driverOnly || driver);
+  const input = defs.map((d) => ({
+    d,
+    date: String(formData.get(`doc_${d.type}_date`) ?? "").trim(),
+    file: uploaded(formData, `doc_${d.type}_file`),
+  }));
+  for (const i of input) {
+    if (i.file) assertAttachment(i.file);
+    if (i.file && !i.date && !i.d.optionalDate) throw new Error(`${i.d.label}: enter the expiry date to attach a file`);
+  }
+  for (const i of input) {
+    const keep = i.date || (i.d.optionalDate && i.file);
+    if (!keep) {
+      // Contract with no end date but already on file stays (permanent contract); everything else is cleared.
+      if (i.d.optionalDate) {
+        const existing = await db.employeeDocument.findUnique({ where: { employeeId_type: { employeeId, type: i.d.type } } });
+        if (existing) await db.employeeDocument.update({ where: { id: existing.id }, data: { expiryDate: null } });
+      } else {
+        await db.employeeDocument.deleteMany({ where: { employeeId, type: i.d.type } });
+      }
+      continue;
+    }
+    const expiryDate = i.date ? parseFormDate(i.date) : null;
+    const doc = await db.employeeDocument.upsert({
+      where: { employeeId_type: { employeeId, type: i.d.type } },
+      update: { expiryDate },
+      create: { employeeId, type: i.d.type, expiryDate },
+    });
+    if (i.file) await db.attachment.create({ data: { ...(await toAttachment(i.file)), employeeDocumentId: doc.id } });
+  }
+}
+
+// ---------- loads (3.4 / 4.1): warnings only, never blocked ----------
+
+const LOAD_UNITS = ["PLT", "CL", "KG", "M3", "FTL"] as const;
+
+export async function addLoad(shipmentId: string, formData: FormData) {
+  const f = formReader(formData);
+  const unit = f.oneOf("unit", LOAD_UNITS) as LoadUnit;
+  const quantity = parseFloat(f.str("quantity") || "0");
+  if (unit !== "FTL" && !(quantity > 0)) throw new Error("Enter a quantity greater than 0");
+  const num = (k: string) => {
+    const n = parseFloat(f.str(k));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  await db.load.create({
+    data: {
+      shipmentId,
+      truckId: f.optStr("truckId"),
+      unit,
+      quantity: unit === "FTL" ? 0 : quantity,
+      weightKg: unit === "KG" ? null : num("weightKg"),
+      volumeM3: unit === "M3" ? null : num("volumeM3"),
+      description: f.optStr("description"),
+    },
+  });
+  revalidatePath(`/shipments/${shipmentId}`);
+  revalidatePath("/");
+}
+
+export async function deleteLoad(loadId: string, shipmentId: string) {
+  await db.load.delete({ where: { id: loadId } });
+  revalidatePath(`/shipments/${shipmentId}`);
+  revalidatePath("/");
+}
+
+// ---------- alert settings (D-03) ----------
+
+export async function saveAlertSettings(formData: FormData) {
+  const f = formReader(formData);
+  const urgent = Math.max(0, f.int("urgentDays", 7));
+  const soon = Math.max(urgent, f.int("soonDays", 30));
+  for (const [key, value] of [["alert.urgentDays", urgent], ["alert.soonDays", soon]] as const) {
+    await db.appSetting.upsert({ where: { key }, update: { value: String(value) }, create: { key, value: String(value) } });
+  }
+  revalidatePath("/", "layout");
+  redirect("/settings/alerts");
 }

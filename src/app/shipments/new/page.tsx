@@ -1,5 +1,6 @@
 import TopBar from "@/components/TopBar";
 import { GhostLink, Panel } from "@/components/ui";
+import LocationPicker from "@/components/LocationPicker";
 import TransportSelector from "./TransportSelector";
 import { db } from "@/lib/db";
 import { createShipment } from "@/app/actions";
@@ -36,19 +37,20 @@ export default async function NewShipmentPage() {
             </Field>
 
             <div className="grid grid-cols-2 gap-[10px]">
-              <Field label="Origin">
-                <input name="origin" required placeholder="Pristina, Kosovo" className="field" />
-              </Field>
-              <Field label="Destination">
-                <input name="destination" required placeholder="Berlin, Germany" className="field" />
-              </Field>
+              <LocationPicker name="origin" label="Origin" />
+              <LocationPicker name="destination" label="Destination" />
             </div>
 
             <TransportSelector trucks={truckOptions} carriers={carrierOptions} />
 
-            <Field label="Pickup date &amp; time">
-              <input name="pickupAt" type="datetime-local" required className="field" />
-            </Field>
+            <div className="grid grid-cols-2 gap-[10px]">
+              <Field label="Pickup date &amp; time">
+                <input name="pickupAt" type="datetime-local" required className="field" />
+              </Field>
+              <Field label="Estimated arrival (ETA)">
+                <input name="etaAt" type="datetime-local" className="field" />
+              </Field>
+            </div>
 
             <Field label="Price (USD)">
               <input name="price" type="number" min="0" step="0.01" placeholder="0.00" className="field" />

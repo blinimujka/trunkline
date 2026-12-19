@@ -3,6 +3,10 @@ import TopBar from "@/components/TopBar";
 import { GhostLink, Panel } from "@/components/ui";
 import { Field, FieldStyles, SubmitButton, toDateInput } from "@/components/form";
 import DeleteSection from "@/components/DeleteSection";
+import DocumentRow from "@/components/DocumentRow";
+import { RefrigeratedToggle } from "@/components/ConditionalFields";
+import { getThresholds, severityOf } from "@/lib/alerts";
+import { VEHICLE_DOCS } from "@/lib/documents";
 import { db } from "@/lib/db";
 import { TRUCK_STATUS } from "@/lib/format";
 import { deleteTruck, updateTruck } from "@/app/actions";
@@ -12,17 +16,26 @@ export const dynamic = "force-dynamic";
 export default async function EditTruckPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [truck, employees] = await Promise.all([
-    db.truck.findUnique({ where: { id }, include: { _count: { select: { shipments: true } } } }),
+    db.truck.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { shipments: true } },
+        // never load the file bytes here, only what the row needs
+        documents: { include: { attachments: { select: { id: true, name: true, uploadedAt: true } } } },
+      },
+    }),
     db.employee.findMany({ orderBy: { name: "asc" } }),
   ]);
   if (!truck) notFound();
+  const thresholds = await getThresholds();
+  const docOf = (type: string) => truck.documents.find((d) => d.type === type);
 
   const shipmentCount = truck._count.shipments;
 
   return (
     <div className="pb-12">
       <TopBar eyebrow="Trucks" title={`Edit ${truck.plate}`} actions={<GhostLink href="/trucks">Cancel</GhostLink>} />
-      <main className="mx-auto flex max-w-[560px] flex-col gap-4 px-7 pt-4">
+      <main className="mx-auto flex max-w-[760px] flex-col gap-4 px-7 pt-4">
         <Panel>
           <form action={updateTruck.bind(null, id)} className="flex flex-col gap-3 p-[20px]">
             <div className="grid grid-cols-2 gap-[10px]">
@@ -57,20 +70,67 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
             <Field label="Location">
               <input name="location" defaultValue={truck.location ?? ""} placeholder="Denver, CO" className="field" />
             </Field>
-            <div className="grid grid-cols-3 gap-[10px]">
+            <div className="grid grid-cols-2 gap-[10px]">
               <Field label="Odometer (mi)">
                 <input name="miles" type="number" min={0} defaultValue={truck.miles} className="field" />
-              </Field>
-              <Field label="Fuel (%)">
-                <input name="fuelPct" type="number" min={0} max={100} defaultValue={truck.fuelPct} className="field" />
               </Field>
               <Field label="Capacity (lb)">
                 <input name="capacityMaxLb" type="number" min={0} defaultValue={truck.capacityMaxLb} className="field" />
               </Field>
             </div>
+            <div className="grid grid-cols-3 gap-[10px]">
+              <Field label="Max pallets (PLT)">
+                <input name="maxPallets" type="number" min={0} defaultValue={truck.maxPallets ?? ""} className="field" />
+              </Field>
+              <Field label="Max weight (kg)">
+                <input name="maxWeightKg" type="number" min={0} defaultValue={truck.maxWeightKg ?? ""} className="field" />
+              </Field>
+              <Field label="Max volume (m³)">
+                <input name="maxVolumeM3" type="number" min={0} step="0.1" defaultValue={truck.maxVolumeM3 ?? ""} className="field" />
+              </Field>
+            </div>
             <Field label="Last service">
               <input name="lastServiceAt" type="date" defaultValue={toDateInput(truck.lastServiceAt)} className="field" />
             </Field>
+
+            <div className="mt-2 flex flex-col gap-[10px] border-t border-[var(--border)] pt-4">
+              <h2 className="text-[13px] font-extrabold">Compliance documents</h2>
+              <p className="-mt-1 text-[11.5px] text-[var(--ink-mute)]">
+                Enter the expiry / due date of each document and optionally attach a PDF, JPG or PNG (max 10 MB). Leave a date empty if it doesn&apos;t apply.
+              </p>
+              {VEHICLE_DOCS.filter((d) => !d.refrigeratedOnly).map((d) => {
+                const doc = docOf(d.type);
+                return (
+                  <DocumentRow
+                    key={d.type}
+                    type={d.type}
+                    label={d.label}
+                    expiryDate={doc?.expiryDate ?? null}
+                    severity={severityOf(doc?.expiryDate, thresholds)}
+                    documentNumber={doc?.documentNumber}
+                    showNumber
+                    attachments={doc?.attachments ?? []}
+                  />
+                );
+              })}
+              <RefrigeratedToggle defaultChecked={truck.refrigerated}>
+                {VEHICLE_DOCS.filter((d) => d.refrigeratedOnly).map((d) => {
+                  const doc = docOf(d.type);
+                  return (
+                    <DocumentRow
+                      key={d.type}
+                      type={d.type}
+                      label={d.label}
+                      expiryDate={doc?.expiryDate ?? null}
+                      severity={severityOf(doc?.expiryDate, thresholds)}
+                      documentNumber={doc?.documentNumber}
+                      showNumber
+                      attachments={doc?.attachments ?? []}
+                    />
+                  );
+                })}
+              </RefrigeratedToggle>
+            </div>
             <SubmitButton>Save changes</SubmitButton>
           </form>
           <FieldStyles />

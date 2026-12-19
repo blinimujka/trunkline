@@ -30,7 +30,7 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
           description={
             canDelete
               ? "Permanently remove this customer."
-              : `Has ${shipments} shipment(s) and ${contracts} contract(s). Set status to Inactive instead.`
+              : `Has ${shipments} shipment(s) and ${contracts} tender(s). Set status to Inactive instead.`
           }
           confirmText={`Delete ${customer.name}? This cannot be undone.`}
           action={canDelete ? deleteCustomer.bind(null, customer.id) : undefined}

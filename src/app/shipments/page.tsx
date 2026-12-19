@@ -21,7 +21,9 @@ export default async function ShipmentsPage({
       ? {}
       : status === "active"
         ? { status: { in: activeStatuses } }
-        : { status: status as "SCHEDULED" | "TRANSIT" | "RISK" | "DELAYED" | "DELIVERED" | "CANCELLED" };
+        : status === "current"
+          ? { status: { notIn: ["DELIVERED", "CANCELLED"] as ("DELIVERED" | "CANCELLED")[] } }
+          : { status: status as "SCHEDULED" | "TRANSIT" | "RISK" | "DELAYED" | "DELIVERED" | "CANCELLED" };
 
   const where = {
     ...statusWhere,

@@ -5,6 +5,7 @@ import { GhostLink, Panel, PrimaryLink } from "@/components/ui";
 import StatusPill from "@/components/StatusPill";
 import DocumentsPanel from "./DocumentsPanel";
 import CommentsPanel from "./CommentsPanel";
+import LoadsPanel from "./LoadsPanel";
 import { db } from "@/lib/db";
 import { SHIPMENT_STATUS, fmtDateTime, fmtMoney } from "@/lib/format";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function ShipmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const [shipment, documents, comments] = await Promise.all([
+  const [shipment, documents, comments, loads, trucks] = await Promise.all([
     db.shipment.findUnique({
       where: { id },
       include: { customer: true, truck: { include: { driver: true } }, carrier: true, contract: true, events: { orderBy: { sortOrder: "asc" } } },
@@ -27,6 +28,8 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
       where: { shipmentId: id },
       orderBy: { createdAt: "asc" },
     }),
+    db.load.findMany({ where: { shipmentId: id }, orderBy: { createdAt: "asc" } }),
+    db.truck.findMany({ where: { status: { not: "OFFLINE" } }, orderBy: { plate: "asc" } }),
   ]);
 
   if (!shipment) notFound();
@@ -154,6 +157,14 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
           {/* Comments */}
           <CommentsPanel shipmentId={id} initialComments={comments} />
         </div>
+
+        {/* ── Loads (capacity warnings are per shipment) ───────── */}
+        <LoadsPanel
+          shipmentId={id}
+          loads={loads.map((l) => ({ id: l.id, truckId: l.truckId, description: l.description, unit: l.unit, quantity: l.quantity, weightKg: l.weightKg, volumeM3: l.volumeM3 }))}
+          trucks={trucks.map((t) => ({ id: t.id, plate: t.plate, maxPallets: t.maxPallets, maxWeightKg: t.maxWeightKg, maxVolumeM3: t.maxVolumeM3 }))}
+          defaultTruckId={shipment.truckId}
+        />
 
         {/* ── Documents ──────────────────────────────────────── */}
         <DocumentsPanel shipmentId={id} initialDocs={documents} />

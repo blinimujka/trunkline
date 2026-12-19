@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CustomersPage() {
   const customers = await db.customer.findMany({
-    include: { shipments: true, contracts: true },
+    include: { shipments: { select: { status: true } } },
     orderBy: { name: "asc" },
   });
 
@@ -23,8 +23,8 @@ export default async function CustomersPage() {
               <Th>Customer</Th>
               <Th>Contact</Th>
               <Th>Phone / email</Th>
-              <Th>Shipments</Th>
-              <Th>Active contracts</Th>
+              <Th>Current shipments</Th>
+              <Th>All shipments</Th>
               <Th>Customer since</Th>
               <Th>Status</Th>
               <Th>{""}</Th>
@@ -39,8 +39,16 @@ export default async function CustomersPage() {
                   <div>{c.phone ?? "—"}</div>
                   <div className="mt-[1px] text-[11px] text-[var(--ink-mute)]">{c.email ?? ""}</div>
                 </Td>
-                <Td className="font-mono text-[12px]">{c.shipments.length}</Td>
-                <Td className="font-mono text-[12px]">{c.contracts.filter((k) => k.status === "ACTIVE").length}</Td>
+                <Td className="font-mono text-[12px]">
+                  <Link href={`/shipments?customer=${c.id}&status=current`} className="font-bold text-[var(--accent)] hover:underline">
+                    {c.shipments.filter((s) => s.status !== "DELIVERED" && s.status !== "CANCELLED").length}
+                  </Link>
+                </Td>
+                <Td className="font-mono text-[12px]">
+                  <Link href={`/shipments?customer=${c.id}`} className="font-bold text-[var(--accent)] hover:underline">
+                    {c.shipments.length}
+                  </Link>
+                </Td>
                 <Td className="text-[var(--ink-mute)]">{fmtDate(c.since, { year: "numeric" })}</Td>
                 <Td>
                   <StatusPill tone={CUSTOMER_STATUS[c.status].pill} label={CUSTOMER_STATUS[c.status].label} />

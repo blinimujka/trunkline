@@ -43,6 +43,35 @@ enum ShipmentStatus {
   CANCELLED
 }
 
+enum VehicleDocType {
+  NEXT_SERVICE
+  GREEN_CARD
+  TPL
+  TPL_PLUS
+  INSURANCE_POLICY
+  INSURANCE
+  TECHNICAL_INSPECTION
+  EURO_6
+  BATTERY_INSURANCE
+  ATP
+  FRC
+}
+
+enum EmployeeDocType {
+  DRIVING_LICENCE
+  CODE_95
+  TACHOGRAPH_CARD
+  EMPLOYMENT_CONTRACT
+}
+
+enum LoadUnit {
+  PLT
+  CL
+  KG
+  M3
+  FTL
+}
+
 enum UserRole {
   ADMIN
   DISPATCHER
@@ -56,12 +85,12 @@ enum CarrierStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  username     String   @unique
+  id           String    @id @default(cuid())
+  username     String    @unique
   passwordHash String
   name         String
-  role         UserRole @default(DISPATCHER)
-  createdAt    DateTime @default(now())
+  role         UserRole  @default(DISPATCHER)
+  createdAt    DateTime  @default(now())
   lastLoginAt  DateTime?
 }
 
@@ -85,34 +114,41 @@ model Carrier {
 }
 
 model Truck {
-  id             String      @id @default(cuid())
-  plate          String      @unique
+  id             String            @id @default(cuid())
+  plate          String            @unique
   model          String
-  status         TruckStatus @default(IDLE)
+  status         TruckStatus       @default(IDLE)
   location       String?
-  miles          Int         @default(0)
+  miles          Int               @default(0)
   lastServiceAt  DateTime?
-  fuelPct        Int         @default(100)
-  capacityUsedLb Int         @default(0)
-  capacityMaxLb  Int         @default(8000)
+  capacityUsedLb Int               @default(0)
+  capacityMaxLb  Int               @default(8000)
+  maxPallets     Int?
+  maxWeightKg    Int?
+  maxVolumeM3    Float?
+  refrigerated   Boolean           @default(false)
+  documents      VehicleDocument[]
+  loads          Load[]
   driverId       String?
-  driver         Employee?       @relation(fields: [driverId], references: [id])
+  driver         Employee?         @relation(fields: [driverId], references: [id])
   shipments      Shipment[]
   positions      TruckPosition[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 }
 
 model Employee {
-  id        String         @id @default(cuid())
+  id        String             @id @default(cuid())
   name      String
   role      String
   phone     String?
   email     String?
-  status    EmployeeStatus @default(ACTIVE)
+  status    EmployeeStatus     @default(ACTIVE)
+  birthDate DateTime?
+  documents EmployeeDocument[]
   trucks    Truck[]
   messages  Message[]
-  createdAt DateTime       @default(now())
+  createdAt DateTime           @default(now())
 }
 
 model Customer {
@@ -142,31 +178,39 @@ model Contract {
 }
 
 model Shipment {
-  id          String         @id @default(cuid())
-  code        String         @unique
-  customerId  String
-  customer    Customer       @relation(fields: [customerId], references: [id])
-  contractId  String?
-  contract    Contract?      @relation(fields: [contractId], references: [id])
-  truckId     String?
-  truck       Truck?         @relation(fields: [truckId], references: [id])
-  carrierId   String?
-  carrier     Carrier?       @relation(fields: [carrierId], references: [id])
-  externalDriver String?
-  origin      String
-  destination String
-  status      ShipmentStatus @default(SCHEDULED)
-  pickupAt    DateTime
-  etaAt       DateTime?
-  deliveredAt DateTime?
-  progress    Int            @default(0)
-  priceCents  Int            @default(0)
-  notes       String?
-  events      ShipmentEvent[]
-  documents   ShipmentDocument[]
-  comments    ShipmentComment[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id                 String             @id @default(cuid())
+  code               String             @unique
+  customerId         String
+  customer           Customer           @relation(fields: [customerId], references: [id])
+  contractId         String?
+  contract           Contract?          @relation(fields: [contractId], references: [id])
+  truckId            String?
+  truck              Truck?             @relation(fields: [truckId], references: [id])
+  carrierId          String?
+  carrier            Carrier?           @relation(fields: [carrierId], references: [id])
+  externalDriver     String?
+  origin             String
+  destination        String
+  // Structured places (D-05). Nullable: shipments created before this change only have the text above.
+  originCountry      String?
+  originCity         String?
+  originZip          String?
+  destinationCountry String?
+  destinationCity    String?
+  destinationZip     String?
+  status             ShipmentStatus     @default(SCHEDULED)
+  pickupAt           DateTime
+  etaAt              DateTime?
+  deliveredAt        DateTime?
+  progress           Int                @default(0)
+  priceCents         Int                @default(0)
+  notes              String?
+  loads              Load[]
+  events             ShipmentEvent[]
+  documents          ShipmentDocument[]
+  comments           ShipmentComment[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 }
 
 model ShipmentEvent {
@@ -216,4 +260,76 @@ model Message {
   text       String
   auto       Boolean   @default(false)
   createdAt  DateTime  @default(now())
+}
+
+/// One row per document type per vehicle (D-02). expiryDate is entered manually.
+model VehicleDocument {
+  id             String         @id @default(cuid())
+  truckId        String
+  truck          Truck          @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  type           VehicleDocType
+  expiryDate     DateTime
+  documentNumber String?
+  notes          String?
+  attachments    Attachment[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([truckId, type])
+}
+
+model EmployeeDocument {
+  id             String          @id @default(cuid())
+  employeeId     String
+  employee       Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type           EmployeeDocType
+  expiryDate     DateTime? // empty = no end date (e.g. permanent employment contract)
+  documentNumber String?
+  notes          String?
+  attachments    Attachment[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([employeeId, type])
+}
+
+/// Scan/PDF of a document. A renewal adds a new row; the newest is current, older ones stay as history.
+model Attachment {
+  id                 String            @id @default(cuid())
+  name               String
+  mimeType           String
+  sizeBytes          Int
+  data               Bytes
+  uploadedAt         DateTime          @default(now())
+  vehicleDocumentId  String?
+  vehicleDocument    VehicleDocument?  @relation(fields: [vehicleDocumentId], references: [id], onDelete: Cascade)
+  employeeDocumentId String?
+  employeeDocument   EmployeeDocument? @relation(fields: [employeeDocumentId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleDocumentId])
+  @@index([employeeDocumentId])
+}
+
+/// Small key/value settings, e.g. alert thresholds (D-03).
+model AppSetting {
+  key   String @id
+  value String
+}
+
+/// A load on a shipment, carried by one truck. Measured in PLT / CL / kg / m³ or FTL (3.4).
+model Load {
+  id          String   @id @default(cuid())
+  shipmentId  String
+  shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  truckId     String?
+  truck       Truck?   @relation(fields: [truckId], references: [id], onDelete: SetNull)
+  unit        LoadUnit
+  quantity    Float    @default(0)
+  weightKg    Float? // optional extra weight for PLT / CL / m³ loads
+  volumeM3    Float? // optional extra volume for PLT / CL / kg loads
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@index([shipmentId])
+  @@index([truckId])
 }

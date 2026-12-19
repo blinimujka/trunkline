@@ -7,6 +7,7 @@ import { useTransition, useState, useEffect } from "react";
 const STATUS_FILTERS = [
   { key: "all", label: "All" },
   { key: "active", label: "Active" },
+  { key: "current", label: "Current (not completed)" },
   { key: "SCHEDULED", label: "Scheduled" },
   { key: "TRANSIT", label: "In transit" },
   { key: "RISK", label: "At risk" },

@@ -6,7 +6,7 @@ import { CONTRACT_STATUS, fmtDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function ContractsPage() {
+export default async function TendersPage() {
   const contracts = await db.contract.findMany({
     include: { customer: true, shipments: true },
     orderBy: { startDate: "desc" },
@@ -14,7 +14,7 @@ export default async function ContractsPage() {
 
   return (
     <div className="pb-12">
-      <TopBar title="Contracts" />
+      <TopBar title="Tenders" />
       <main className="mx-auto max-w-[1520px] px-7 pt-4">
         <TableWrap>
           <thead>

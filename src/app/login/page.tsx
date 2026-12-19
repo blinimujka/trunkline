@@ -41,7 +41,7 @@ export default function LoginPage() {
               <span className="block text-[#8aaeff]">Fleet, in focus.</span>
             </h1>
             <p className="mt-5 max-w-[420px] text-[15px] leading-relaxed text-[#9fb0c7]">
-              Your freight operation in one place — shipments, fleet, carriers, contracts and the road ahead.
+              Your freight operation in one place — shipments, fleet, carriers, tenders and the road ahead.
             </p>
             <div className="mt-8 flex gap-6 text-[12px] font-semibold text-[#7889a2]">
               <div className="flex items-center gap-2">
