@@ -80,10 +80,10 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
             </div>
             <div className="grid grid-cols-3 gap-[10px]">
               <Field label="Max pallets (PLT)">
-                <input name="maxPallets" type="number" min={0} defaultValue={truck.maxPallets ?? ""} className="field" />
+                <input name="maxPallets" type="number" min={0} placeholder="e.g. 32" defaultValue={truck.maxPallets ?? ""} className="field" />
               </Field>
               <Field label="Max weight (kg)">
-                <input name="maxWeightKg" type="number" min={0} defaultValue={truck.maxWeightKg ?? ""} className="field" />
+                <input name="maxWeightKg" type="number" min={0} placeholder="e.g. 24000" defaultValue={truck.maxWeightKg ?? ""} className="field" />
               </Field>
               <Field label="Max volume (m³)">
                 <input name="maxVolumeM3" type="number" min={0} step="0.1" defaultValue={truck.maxVolumeM3 ?? ""} className="field" />

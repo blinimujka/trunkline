@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addLoad, deleteLoad } from "@/app/actions";
-import { UNIT_LABEL, capacityWarnings, loadUsage, remainingLabel, type LoadLike, type TruckCaps } from "@/lib/capacity";
+import { PALLET_KG, PALLET_M3, UNIT_LABEL, capacityWarnings, remainingLabel, type LoadLike, type TruckCaps } from "@/lib/capacity";
 import type { LoadUnit } from "@prisma/client";
 
 export type LoadRow = LoadLike & { id: string; truckId: string | null; description: string | null };
@@ -11,9 +11,8 @@ export type TruckOption = TruckCaps & { id: string; plate: string };
 const UNITS = Object.keys(UNIT_LABEL) as LoadUnit[];
 
 function describe(l: LoadRow) {
-  const u = loadUsage(l);
   const main = l.unit === "FTL" ? "FTL" : `${l.quantity.toLocaleString()} ${l.unit === "M3" ? "m³" : l.unit === "KG" ? "kg" : l.unit}`;
-  const extra = [l.unit !== "KG" && u.weightKg ? `${u.weightKg.toLocaleString()} kg` : null, l.unit !== "M3" && u.volumeM3 ? `${u.volumeM3} m³` : null].filter(Boolean);
+  const extra = [l.unit !== "KG" && l.weightKg ? `${l.weightKg.toLocaleString()} kg` : null, l.unit !== "M3" && l.volumeM3 ? `${l.volumeM3} m³` : null].filter(Boolean);
   return extra.length ? `${main} (${extra.join(", ")})` : main;
 }
 
@@ -131,15 +130,23 @@ export default function LoadsPanel({
             <div className="grid grid-cols-2 gap-2.5">
               {unit !== "M3" && (
                 <label className="block">
-                  <span className="mb-[5px] block text-[11.5px] font-bold text-[var(--ink-2)]">Volume (m³){unit === "CL" ? "" : " · optional"}</span>
+                  <span className="mb-[5px] block text-[11.5px] font-bold text-[var(--ink-2)]">Volume (m³){unit === "CL" ? "" : ` · default ${PALLET_M3} per pallet`}</span>
                   <input name="volumeM3" type="number" min="0" step="any" value={volume} onChange={(e) => setVolume(e.target.value)} className="field" />
                 </label>
               )}
               <label className="block">
-                <span className="mb-[5px] block text-[11.5px] font-bold text-[var(--ink-2)]">Weight (kg){unit === "CL" ? " · recommended" : " · optional"}</span>
+                <span className="mb-[5px] block text-[11.5px] font-bold text-[var(--ink-2)]">Weight (kg){unit === "CL" ? " · recommended" : ` · default ${PALLET_KG} per pallet`}</span>
                 <input name="weightKg" type="number" min="0" step="any" value={weight} onChange={(e) => setWeight(e.target.value)} className="field" />
               </label>
             </div>
+          )}
+          {unit === "PLT" && (
+            <p className="-mt-1 text-[11px] text-[var(--ink-mute)]">
+              If left empty, each Euro pallet (120×80 cm) counts as {PALLET_KG} kg and {PALLET_M3} m³.
+            </p>
+          )}
+          {unit === "FTL" && (
+            <p className="-mt-1 text-[11px] text-[var(--ink-mute)]">Full truck load: marks the selected truck as full for this shipment.</p>
           )}
           {unit === "CL" && (
             <p className="-mt-1 text-[11px] text-[var(--ink-mute)]">
