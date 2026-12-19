@@ -4,7 +4,6 @@ import { GhostLink, Panel } from "@/components/ui";
 import { Field, FieldStyles, SubmitButton, toDateInput } from "@/components/form";
 import DeleteSection from "@/components/DeleteSection";
 import DocumentRow from "@/components/DocumentRow";
-import { DriverOnly } from "@/components/ConditionalFields";
 import { getThresholds, severityOf } from "@/lib/alerts";
 import { EMPLOYEE_DOCS } from "@/lib/documents";
 import { db } from "@/lib/db";
@@ -80,8 +79,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
             </Field>
             <div className="mt-2 flex flex-col gap-[10px] border-t border-[var(--border)] pt-4">
               <h2 className="text-[13px] font-extrabold">Documents</h2>
-              <DriverOnly defaultRole={employee.role}>{EMPLOYEE_DOCS.filter((d) => d.driverOnly).map(row)}</DriverOnly>
-              {EMPLOYEE_DOCS.filter((d) => !d.driverOnly).map(row)}
+              {EMPLOYEE_DOCS.map(row)}
             </div>
             <SubmitButton>Save changes</SubmitButton>
           </form>

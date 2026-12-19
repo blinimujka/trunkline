@@ -16,17 +16,15 @@ export const VEHICLE_DOCS: { type: VehicleDocType; label: string; refrigeratedOn
 ];
 
 /** Employee documents (5.1). */
-export const EMPLOYEE_DOCS: { type: EmployeeDocType; label: string; driverOnly?: boolean; optionalDate?: boolean; hint?: string }[] = [
-  { type: "DRIVING_LICENCE", label: "Driving licence expiry", driverOnly: true },
-  { type: "CODE_95", label: "Code 95 (CPC) expiry", driverOnly: true },
-  { type: "TACHOGRAPH_CARD", label: "Tachograph driver card expiry", driverOnly: true },
+export const EMPLOYEE_DOCS: { type: EmployeeDocType; label: string; optionalDate?: boolean; hint?: string }[] = [
+  { type: "DRIVING_LICENCE", label: "Driving licence expiry date" },
+  { type: "CODE_95", label: "Kodi 95 (Code 95) expiry date" },
+  { type: "TACHOGRAPH_CARD", label: "Tachograph driver card expiry date" },
   { type: "EMPLOYMENT_CONTRACT", label: "Employment contract end date", optionalDate: true, hint: "Leave empty for a permanent contract" },
 ];
 
 export const VEHICLE_DOC_LABEL = Object.fromEntries(VEHICLE_DOCS.map((d) => [d.type, d.label])) as Record<VehicleDocType, string>;
 export const EMPLOYEE_DOC_LABEL = Object.fromEntries(EMPLOYEE_DOCS.map((d) => [d.type, d.label])) as Record<EmployeeDocType, string>;
-
-export const isDriver = (role: string) => role.trim().toLowerCase() === "driver";
 
 // ---- attachments (3.1) ----
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;

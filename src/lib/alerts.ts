@@ -1,6 +1,6 @@
 import type { EmployeeDocType, VehicleDocType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { EMPLOYEE_DOC_LABEL, VEHICLE_DOC_LABEL, isDriver } from "@/lib/documents";
+import { EMPLOYEE_DOC_LABEL, VEHICLE_DOC_LABEL } from "@/lib/documents";
 import { capacityWarnings } from "@/lib/capacity";
 
 /**
@@ -83,13 +83,13 @@ export function summarizeVehicleAlerts(alerts: VehicleAlert[]) {
 
 export type EmployeeAlert = { employeeId: string; name: string; type: EmployeeDocType; label: string; expiryDate: Date; severity: Severity };
 
-/** Documents that count for an employee: driver documents only for drivers (5.1); empty date = no expiry. */
+/** Documents that count for an employee; an empty date means no expiry. */
 export async function getEmployeeExpiries() {
   const employees = await db.employee.findMany({ include: { documents: true }, orderBy: { name: "asc" } });
   return employees.map((e) => ({
     employee: e,
     docs: e.documents
-      .filter((d) => d.expiryDate && (isDriver(e.role) || (d.type !== "DRIVING_LICENCE" && d.type !== "CODE_95" && d.type !== "TACHOGRAPH_CARD")))
+      .filter((d) => d.expiryDate)
       .map((d) => ({ type: d.type, label: EMPLOYEE_DOC_LABEL[d.type], expiryDate: d.expiryDate as Date })),
   }));
 }

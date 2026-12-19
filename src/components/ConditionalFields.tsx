@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 /** Checkbox that reveals its children when ticked (e.g. "Refrigerated" -> ATP / FRC rows). Hidden inputs still submit; the server ignores them. */
 export function RefrigeratedToggle({ defaultChecked, children }: { defaultChecked: boolean; children: React.ReactNode }) {
@@ -14,17 +14,4 @@ export function RefrigeratedToggle({ defaultChecked, children }: { defaultChecke
       <div className={on ? "contents" : "hidden"}>{children}</div>
     </>
   );
-}
-
-/** Shows its children only while the form's `role` input says "Driver". */
-export function DriverOnly({ defaultRole, children }: { defaultRole: string; children: React.ReactNode }) {
-  const [role, setRole] = useState(defaultRole);
-  useEffect(() => {
-    const input = document.querySelector<HTMLInputElement>('form input[name="role"]');
-    if (!input) return;
-    const onInput = () => setRole(input.value);
-    input.addEventListener("input", onInput);
-    return () => input.removeEventListener("input", onInput);
-  }, []);
-  return <div className={role.trim().toLowerCase() === "driver" ? "contents" : "hidden"}>{children}</div>;
 }

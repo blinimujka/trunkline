@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { EMPLOYEE_DOCS, VEHICLE_DOCS, assertAttachment, isDriver } from "@/lib/documents";
+import { EMPLOYEE_DOCS, VEHICLE_DOCS, assertAttachment } from "@/lib/documents";
 import type { LoadUnit } from "@prisma/client";
 import { COUNTRY_NAME, placeText } from "@/lib/countries";
 import { sendWhatsApp, templates, getProviderStatus } from "@/lib/whatsapp";
@@ -477,7 +477,7 @@ export async function updateEmployee(id: string, formData: FormData) {
       birthDate: f.optDate("birthDate"),
     },
   });
-  await saveEmployeeDocuments(id, isDriver(role), formData);
+  await saveEmployeeDocuments(id, formData);
 
   revalidatePath("/employees");
   revalidatePath("/trucks");
@@ -581,9 +581,9 @@ async function saveVehicleDocuments(truckId: string, refrigerated: boolean, form
   }
 }
 
-/** Same for employees. Driver documents only for drivers; the contract end date may stay empty (permanent). */
-async function saveEmployeeDocuments(employeeId: string, driver: boolean, formData: FormData) {
-  const defs = EMPLOYEE_DOCS.filter((d) => !d.driverOnly || driver);
+/** Same for employees (every employee). The contract end date may stay empty (permanent). */
+async function saveEmployeeDocuments(employeeId: string, formData: FormData) {
+  const defs = EMPLOYEE_DOCS;
   const input = defs.map((d) => ({
     d,
     date: String(formData.get(`doc_${d.type}_date`) ?? "").trim(),
