@@ -1,7 +1,7 @@
 import TopBar from "@/components/TopBar";
 import { GhostLink, Panel } from "@/components/ui";
 import LocationPicker from "@/components/LocationPicker";
-import TransportSelector from "./TransportSelector";
+import NewShipmentTransport from "./NewShipmentTransport";
 import { db } from "@/lib/db";
 import { createShipment } from "@/app/actions";
 
@@ -17,6 +17,9 @@ export default async function NewShipmentPage() {
   const truckOptions = trucks.map((t) => ({
     id: t.id,
     label: `${t.plate} — ${t.model}${t.driver ? ` · ${t.driver.name}` : ""}`,
+    maxPallets: t.maxPallets,
+    maxWeightKg: t.maxWeightKg,
+    maxVolumeM3: t.maxVolumeM3,
   }));
   const carrierOptions = carriers.map((c) => ({ id: c.id, label: c.name + (c.equipmentType ? ` · ${c.equipmentType}` : "") }));
 
@@ -41,7 +44,7 @@ export default async function NewShipmentPage() {
               <LocationPicker name="destination" label="Destination" />
             </div>
 
-            <TransportSelector trucks={truckOptions} carriers={carrierOptions} />
+            <NewShipmentTransport trucks={truckOptions} carriers={carrierOptions} />
 
             <div className="grid grid-cols-2 gap-[10px]">
               <Field label="Pickup date &amp; time">

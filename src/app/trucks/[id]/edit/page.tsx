@@ -29,6 +29,7 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
   if (!truck) notFound();
   const thresholds = await getThresholds();
   const docOf = (type: string) => truck.documents.find((d) => d.type === type);
+  const alertCount = truck.documents.filter((d) => severityOf(d.expiryDate, thresholds) !== null).length;
 
   const shipmentCount = truck._count.shipments;
 
@@ -93,8 +94,21 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
               <input name="lastServiceAt" type="date" defaultValue={toDateInput(truck.lastServiceAt)} className="field" />
             </Field>
 
-            <div className="mt-2 flex flex-col gap-[10px] border-t border-[var(--border)] pt-4">
-              <h2 className="text-[13px] font-extrabold">Compliance documents</h2>
+            {/* Collapsed by default; inputs inside a closed <details> are still submitted with the form. */}
+            <details className="group mt-2 border-t border-[var(--border)] pt-3">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-[13px] font-extrabold">
+                <span className="inline-block text-[11px] text-[var(--ink-mute)] transition-transform group-open:rotate-90">▶</span>
+                Compliance documents
+                <span className="rounded-full bg-[var(--surface-2)] px-[8px] py-[1px] text-[10.5px] font-bold text-[var(--ink-mute)]">
+                  {truck.documents.length} entered
+                </span>
+                {alertCount > 0 && (
+                  <span className="rounded-full bg-[var(--serious-wash)] px-[8px] py-[1px] text-[10.5px] font-bold text-[var(--serious)]">
+                    {alertCount} need attention
+                  </span>
+                )}
+              </summary>
+              <div className="mt-3 flex flex-col gap-[10px]">
               <p className="-mt-1 text-[11.5px] text-[var(--ink-mute)]">
                 Enter the expiry / due date of each document and optionally attach a PDF, JPG or PNG (max 10 MB). Leave a date empty if it doesn&apos;t apply.
               </p>
@@ -130,7 +144,8 @@ export default async function EditTruckPage({ params }: { params: Promise<{ id: 
                   );
                 })}
               </RefrigeratedToggle>
-            </div>
+              </div>
+            </details>
             <SubmitButton>Save changes</SubmitButton>
           </form>
           <FieldStyles />

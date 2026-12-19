@@ -188,6 +188,22 @@ export async function createShipment(formData: FormData) {
   const etaAt = etaRaw ? parseFormDate(etaRaw) : null;
   assertEtaNotBeforePickup(parseFormDate(pickupAt), etaAt);
 
+  // Optional first load (capacity is only compared on screen: warn, never block)
+  const loadUnit = String(formData.get("loadUnit") || "");
+  const loadQty = parseFloat(String(formData.get("loadQuantity") || "0"));
+  const loadWeight = parseFloat(String(formData.get("loadWeightKg") || ""));
+  const loadVolume = parseFloat(String(formData.get("loadVolumeM3") || ""));
+  const firstLoad =
+    (LOAD_UNITS as readonly string[]).includes(loadUnit) && (loadUnit === "FTL" || loadQty > 0)
+      ? {
+          truckId: transport.truckId ?? null,
+          unit: loadUnit as LoadUnit,
+          quantity: loadUnit === "FTL" ? 0 : loadQty,
+          weightKg: loadUnit !== "KG" && loadWeight > 0 ? loadWeight : null,
+          volumeM3: loadUnit !== "M3" && loadVolume > 0 ? loadVolume : null,
+        }
+      : null;
+
   const contract = await db.contract.findFirst({ where: { customerId }, orderBy: { createdAt: "desc" } });
 
   const shipment = await db.shipment.create({
@@ -211,6 +227,7 @@ export async function createShipment(formData: FormData) {
       progress: 0,
       priceCents,
       notes,
+      ...(firstLoad && { loads: { create: [firstLoad] } }),
       events: {
         create: [
           { label: "Pickup scheduled", occurredAt: new Date(pickupAt), done: false, sortOrder: 0 },
@@ -442,6 +459,40 @@ export async function updateTruck(id: string, formData: FormData) {
   revalidatePath("/trucks");
   revalidatePath("/");
   redirect("/trucks");
+}
+
+export async function createTruck(formData: FormData) {
+  const f = formReader(formData);
+  const plate = f.str("plate").toUpperCase();
+  const model = f.str("model");
+  if (!plate || !model) throw new Error("Plate and model are required");
+
+  let id: string;
+  try {
+    const truck = await db.truck.create({
+      data: {
+        plate,
+        model,
+        status: f.oneOf("status", TRUCK_STATUSES),
+        location: f.optStr("location"),
+        driverId: f.optStr("driverId"),
+        miles: Math.max(0, f.int("miles")),
+        maxPallets: optPositiveInt(f.str("maxPallets")),
+        maxWeightKg: optPositiveInt(f.str("maxWeightKg")),
+        maxVolumeM3: optPositiveFloat(f.str("maxVolumeM3")),
+        capacityMaxLb: Math.max(0, f.int("capacityMaxLb", 8000)),
+        refrigerated: formData.get("refrigerated") === "on",
+      },
+    });
+    id = truck.id;
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new Error(`Another truck already uses plate ${plate}`);
+    throw e;
+  }
+
+  revalidatePath("/transportation");
+  revalidatePath("/");
+  redirect(`/trucks/${id}/edit`); // continue with the compliance documents
 }
 
 export async function deleteTruck(id: string) {

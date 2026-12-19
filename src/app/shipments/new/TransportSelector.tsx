@@ -8,10 +8,13 @@ export default function TransportSelector({
   trucks,
   carriers,
   defaultValue,
+  onChange,
 }: {
   trucks: Option[];
   carriers: Option[];
   defaultValue?: string; // "truck:xxx" or "carrier:xxx" or ""
+  /** Called with the raw value ("truck:xxx" | "carrier:xxx" | "") whenever the selection changes. */
+  onChange?: (value: string) => void,
   /** Accepted for back-compat; the driver-name field has been removed. */
   defaultExternalDriver?: string;
 }) {
@@ -25,7 +28,10 @@ export default function TransportSelector({
       <select
         name="transport"
         value={transport}
-        onChange={(e) => setTransport(e.target.value)}
+        onChange={(e) => {
+          setTransport(e.target.value);
+          onChange?.(e.target.value);
+        }}
         className="field"
       >
         <option value="">Unassigned</option>
