@@ -15,18 +15,10 @@ type Carrier = {
   mcNumber?: string | null;
   dotNumber?: string | null;
   equipmentType?: string | null;
-  insurancePolicy?: string | null;
-  insuranceExpiry?: Date | null;
   serviceArea?: string | null;
   rating?: number;
   status?: "APPROVED" | "PENDING" | "SUSPENDED";
 };
-
-function toDateInput(d: Date | null | undefined) {
-  if (!d) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 
 export default function CarrierFormFields({ carrier }: { carrier?: Carrier }) {
   const c = carrier ?? {};
@@ -70,15 +62,6 @@ export default function CarrierFormFields({ carrier }: { carrier?: Carrier }) {
       <Field label="Service area / lanes">
         <input name="serviceArea" defaultValue={c.serviceArea ?? ""} placeholder="e.g. Kosovo → Germany, EU-wide" className="field" />
       </Field>
-
-      <div className="grid grid-cols-2 gap-[10px]">
-        <Field label="Insurance policy #">
-          <input name="insurancePolicy" defaultValue={c.insurancePolicy ?? ""} placeholder="POL-998877" className="field" />
-        </Field>
-        <Field label="Insurance expires">
-          <input name="insuranceExpiry" type="date" defaultValue={toDateInput(c.insuranceExpiry)} className="field" />
-        </Field>
-      </div>
 
       <div className="grid grid-cols-2 gap-[10px]">
         <Field label="Rating (1–5)">

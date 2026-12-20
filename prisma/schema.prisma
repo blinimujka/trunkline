@@ -103,8 +103,6 @@ model Carrier {
   mcNumber        String?
   dotNumber       String?
   equipmentType   String?
-  insurancePolicy String?
-  insuranceExpiry DateTime?
   serviceArea     String?
   rating          Int           @default(5)
   status          CarrierStatus @default(APPROVED)

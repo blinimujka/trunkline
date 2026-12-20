@@ -79,8 +79,6 @@ function readCarrierForm(formData: FormData) {
   const ratingN = parseInt(str("rating"), 10);
   const rating = Number.isFinite(ratingN) ? Math.max(1, Math.min(5, ratingN)) : 5;
 
-  const insuranceExpiryStr = str("insuranceExpiry");
-
   return {
     name,
     contactName: str("contactName") || null,
@@ -89,8 +87,6 @@ function readCarrierForm(formData: FormData) {
     mcNumber: str("mcNumber") || null,
     dotNumber: str("dotNumber") || null,
     equipmentType: str("equipmentType") || null,
-    insurancePolicy: str("insurancePolicy") || null,
-    insuranceExpiry: insuranceExpiryStr ? new Date(insuranceExpiryStr) : null,
     serviceArea: str("serviceArea") || null,
     rating,
     status,

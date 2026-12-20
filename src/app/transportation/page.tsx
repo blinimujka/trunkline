@@ -282,7 +282,6 @@ function CarriersTab({ carriers }: { carriers: Carrier[] }) {
     <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3.5">
       {carriers.map((c) => {
         const status = CARRIER_STATUS_LABELS[c.status];
-        const insuranceExpiring = c.insuranceExpiry && new Date(c.insuranceExpiry) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
         return (
           <div key={c.id} className="flex flex-col rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-[18px] shadow-[var(--shadow-sm)]">
             <div className="mb-[10px] flex items-start justify-between gap-2">
@@ -300,13 +299,6 @@ function CarriersTab({ carriers }: { carriers: Carrier[] }) {
               {c.dotNumber && <Row k="DOT #" v={c.dotNumber} />}
               {c.equipmentType && <Row k="Equipment" v={c.equipmentType} />}
               {c.serviceArea && <Row k="Service area" v={c.serviceArea} />}
-              {c.insuranceExpiry && (
-                <Row
-                  k="Insurance exp."
-                  v={fmtDate(c.insuranceExpiry)}
-                  highlight={insuranceExpiring ? "var(--warning)" : undefined}
-                />
-              )}
             </div>
 
             {/* Rating */}
